@@ -32,9 +32,6 @@ export const CARD_STATS = [
 export interface CardModel {
   name: string
   avatar: HTMLImageElement | null
-  zoom: number
-  offsetX: number
-  offsetY: number
   position: CardPosition
   era: CardEra
   content: CardContent

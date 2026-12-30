@@ -22,9 +22,6 @@ export function CardStudio() {
   const [style, setStyle] = useState<CardStyle>('classic')
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState<HTMLImageElement | null>(null)
-  const [zoom, setZoom] = useState(1)
-  const [offsetX, setOffsetX] = useState(0)
-  const [offsetY, setOffsetY] = useState(0)
   const [position, setPosition] = useState<CardPosition>('OG')
   const [era, setEra] = useState<CardEra>('falcon')
   const [content, setContent] = useState<CardContent>('nosales')
@@ -34,8 +31,8 @@ export function CardStudio() {
   const [fontsReady, setFontsReady] = useState(false)
 
   const model: CardModel = useMemo(
-    () => ({ name, avatar, zoom, offsetX, offsetY, position, era, content, style }),
-    [name, avatar, zoom, offsetX, offsetY, position, era, content, style],
+    () => ({ name, avatar, position, era, content, style }),
+    [name, avatar, position, era, content, style],
   )
 
   useEffect(() => {
@@ -77,9 +74,6 @@ export function CardStudio() {
       setAvatar(img)
       setMissingAvatar(false)
       setError('')
-      setZoom(1)
-      setOffsetX(0)
-      setOffsetY(0)
     }
     img.onerror = () => setError('ما قدرت أقرأ الصورة. جرّب صورة ثانية.')
     img.src = url
@@ -198,22 +192,6 @@ export function CardStudio() {
             hidden
             onChange={(event) => loadFile(event.target.files?.[0])}
           />
-          {avatar && (
-            <div className="sliders">
-              <label>
-                تكبير
-                <input type="range" min={1} max={2.2} step={0.02} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
-              </label>
-              <label>
-                يمين / يسار
-                <input type="range" min={-40} max={40} value={offsetX} onChange={(e) => setOffsetX(Number(e.target.value))} />
-              </label>
-              <label>
-                أعلى / أسفل
-                <input type="range" min={-40} max={40} value={offsetY} onChange={(e) => setOffsetY(Number(e.target.value))} />
-              </label>
-            </div>
-          )}
         </div>
 
         <div className={`field ${missingName ? 'invalid' : ''}`}>

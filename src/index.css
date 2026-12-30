@@ -557,21 +557,6 @@ img { max-width: 100%; display: block; }
   font-weight: 700;
 }
 
-.sliders {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.sliders label {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: 8px;
-  align-items: center;
-  color: var(--sage);
-  font-size: 0.9rem;
-}
-
 .alert {
   margin: 8px 0 12px;
   padding: 12px 14px;
@@ -610,11 +595,6 @@ img { max-width: 100%; display: block; }
   height: auto;
   display: block;
   filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.45));
-}
-
-.sliders input[type="range"] {
-  accent-color: var(--emerald);
-  width: 100%;
 }
 
 .hint {
