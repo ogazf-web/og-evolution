@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#040806"/>
+  <path d="M32 6 54 16v18c0 14-9.2 22.6-22 26C19.2 56.6 10 48 10 34V16L32 6Z" fill="#0D1B14" stroke="#E8C55A" stroke-width="2.4"/>
+  <path d="M32 12 48 19.2V33c0 10.4-6.6 16.8-16 19.4C22.6 49.8 16 43.4 16 33V19.2L32 12Z" fill="#00A859"/>
+  <text x="32" y="38" text-anchor="middle" font-family="Outfit, Arial, sans-serif" font-size="16" font-weight="800" fill="#F5D77F">99</text>
+</svg>
