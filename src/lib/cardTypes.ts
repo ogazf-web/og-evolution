@@ -31,7 +31,7 @@ export const CARD_STATS = [
 
 export interface CardModel {
   name: string
-  avatar: HTMLImageElement | null
+  avatar: HTMLCanvasElement | HTMLImageElement | null
   position: CardPosition
   era: CardEra
   content: CardContent

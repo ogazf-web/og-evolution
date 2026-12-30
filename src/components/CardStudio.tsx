@@ -10,6 +10,7 @@ import {
   type CardPosition,
   type CardStyle,
 } from '../lib/cardTypes'
+import { cutOutPortrait, cutOutPortraitFromUrl, ensureSegmenter } from '../lib/removeBackground'
 
 const MAX_BYTES = 8 * 1024 * 1024
 
@@ -18,10 +19,12 @@ export function CardStudio() {
   const tiltRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
+  const cutGeneration = useRef(0)
 
   const [style, setStyle] = useState<CardStyle>('classic')
   const [name, setName] = useState('')
-  const [avatar, setAvatar] = useState<HTMLImageElement | null>(null)
+  const [avatar, setAvatar] = useState<HTMLCanvasElement | null>(null)
+  const [defaultAvatar, setDefaultAvatar] = useState<HTMLCanvasElement | null>(null)
   const [position, setPosition] = useState<CardPosition>('OG')
   const [era, setEra] = useState<CardEra>('falcon')
   const [content, setContent] = useState<CardContent>('nosales')
@@ -29,10 +32,13 @@ export function CardStudio() {
   const [missingAvatar, setMissingAvatar] = useState(false)
   const [missingName, setMissingName] = useState(false)
   const [fontsReady, setFontsReady] = useState(false)
+  const [cutting, setCutting] = useState(true)
+
+  const previewAvatar = avatar ?? defaultAvatar
 
   const model: CardModel = useMemo(
-    () => ({ name, avatar, position, era, content, style }),
-    [name, avatar, position, era, content, style],
+    () => ({ name, avatar: previewAvatar, position, era, content, style }),
+    [name, previewAvatar, position, era, content, style],
   )
 
   useEffect(() => {
@@ -44,6 +50,22 @@ export function CardStudio() {
       .catch(() => {
         if (alive) setError('تعذر تحميل قالب البطاقة. حدّث الصفحة وحاول مرة ثانية.')
       })
+
+    ensureSegmenter().catch(() => {
+      // Upload still works through the local fallback if the model cannot start.
+    })
+
+    cutOutPortraitFromUrl('/og-avatar.jpg')
+      .then((cutout) => {
+        if (alive) setDefaultAvatar(cutout)
+      })
+      .catch(() => {
+        if (alive) setError('تعذر تجهيز الصورة الافتراضية.')
+      })
+      .finally(() => {
+        if (alive) setCutting(false)
+      })
+
     return () => {
       alive = false
       if (objectUrl.current) URL.revokeObjectURL(objectUrl.current)
@@ -70,12 +92,29 @@ export function CardStudio() {
     const url = URL.createObjectURL(file)
     objectUrl.current = url
     const img = new Image()
+    const generation = ++cutGeneration.current
+    setCutting(true)
     img.onload = () => {
-      setAvatar(img)
-      setMissingAvatar(false)
-      setError('')
+      cutOutPortrait(img)
+        .then((cutout) => {
+          if (generation !== cutGeneration.current) return
+          setAvatar(cutout)
+          setMissingAvatar(false)
+          setError('')
+        })
+        .catch(() => {
+          if (generation !== cutGeneration.current) return
+          setError('ما قدرت أقص خلفية الصورة. جرّب صورة ثانية.')
+        })
+        .finally(() => {
+          if (generation === cutGeneration.current) setCutting(false)
+        })
     }
-    img.onerror = () => setError('ما قدرت أقرأ الصورة. جرّب صورة ثانية.')
+    img.onerror = () => {
+      if (generation !== cutGeneration.current) return
+      setCutting(false)
+      setError('ما قدرت أقرأ الصورة. جرّب صورة ثانية.')
+    }
     img.src = url
   }
 
@@ -101,10 +140,14 @@ export function CardStudio() {
   }
 
   async function downloadCard() {
+    if (cutting) {
+      setError('انتظر لين يخلص قص الخلفية.')
+      return
+    }
     if (!validate() || !avatar) return
     await Promise.all([ensureCardFonts(), ensureCardTemplates()])
     const canvas = document.createElement('canvas')
-    drawCard(canvas, { ...model, name: name.trim() })
+    drawCard(canvas, { ...model, avatar, name: name.trim() })
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) {
       setError('تعذر تجهيز الصورة. حاول مرة ثانية.')
@@ -192,6 +235,11 @@ export function CardStudio() {
             hidden
             onChange={(event) => loadFile(event.target.files?.[0])}
           />
+          {cutting && (
+            <div className="cut-status" role="status">
+              جاري قص الخلفية تلقائياً...
+            </div>
+          )}
         </div>
 
         <div className={`field ${missingName ? 'invalid' : ''}`}>

@@ -63,107 +63,80 @@ export function ensureCardTemplates() {
   return templatesPromise
 }
 
-function drawCoverAuto(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const srcW = img.naturalWidth || img.width
-  const srcH = img.naturalHeight || img.height
-  // Cover at the minimum scale that fills the window — no extra zoom.
-  const scale = Math.max(w / srcW, h / srcH)
-  const dw = srcW * scale
-  const dh = srcH * scale
-  const dx = x + (w - dw) / 2
-  // Keep the top of the photo so the head stays fully in frame; crop overflow from the bottom.
-  const dy = y
-  ctx.drawImage(img, dx, dy, dw, dh)
+function sourceSize(source: HTMLCanvasElement | HTMLImageElement) {
+  if (source instanceof HTMLImageElement) {
+    return { width: source.naturalWidth || source.width, height: source.naturalHeight || source.height }
+  }
+  return { width: source.width, height: source.height }
 }
 
-function paintOvalPortraitMask(
-  mask: CanvasRenderingContext2D,
-  px: number,
-  py: number,
-  pw: number,
-  ph: number,
+function opaqueBounds(source: HTMLCanvasElement | HTMLImageElement) {
+  const { width, height } = sourceSize(source)
+  const probe = document.createElement('canvas')
+  probe.width = width
+  probe.height = height
+  const ctx = probe.getContext('2d', { willReadFrequently: true })
+  if (!ctx || !width || !height) {
+    return { x: 0, y: 0, w: width, h: height }
+  }
+  ctx.drawImage(source, 0, 0)
+  const data = ctx.getImageData(0, 0, width, height).data
+  let minX = width
+  let minY = height
+  let maxX = 0
+  let maxY = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (data[(y * width + x) * 4 + 3] < 48) continue
+      if (x < minX) minX = x
+      if (y < minY) minY = y
+      if (x > maxX) maxX = x
+      if (y > maxY) maxY = y
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    return { x: 0, y: 0, w: width, h: height }
+  }
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
+}
+
+function drawFramedCutout(
+  layer: CanvasRenderingContext2D,
+  avatar: HTMLCanvasElement | HTMLImageElement,
   ice: boolean,
 ) {
-  const cx = px + pw / 2
-  // Sit the oval on the face so the head and upper body stay inside the opaque core.
-  const cy = py + ph * 0.42
-  const rx = pw * 0.58
-  const ry = ph * 0.66
+  const bounds = opaqueBounds(avatar)
+  const headTop = ice ? 148 : 128
+  const fadeEnd = ice ? 848 : 880
+  const maxWidth = ice ? 640 : 660
+  const targetHeight = fadeEnd - headTop
+  const scale = Math.min(targetHeight / bounds.h, maxWidth / bounds.w)
+  const dw = bounds.w * scale
+  const dh = bounds.h * scale
+  const dx = (CARD_W - dw) / 2
+  const dy = headTop
 
-  mask.save()
-  mask.translate(cx, cy)
-  mask.scale(rx, ry)
-  // 100% opacity across the head, face, and upper body. Feather only the outer rim.
-  const oval = mask.createRadialGradient(0, 0, 0.88, 0, 0, 1)
-  oval.addColorStop(0, 'rgba(0,0,0,1)')
-  oval.addColorStop(0.88, 'rgba(0,0,0,1)')
-  oval.addColorStop(0.95, 'rgba(0,0,0,0.42)')
-  oval.addColorStop(1, 'rgba(0,0,0,0)')
-  mask.fillStyle = oval
-  mask.fillRect(-1.2, -1.2, 2.4, 2.4)
-  mask.restore()
+  layer.drawImage(avatar, bounds.x, bounds.y, bounds.w, bounds.h, dx, dy, dw, dh)
 
-  // Narrow rim feather hides the photo's straight edges. Bottom fade starts below the chest.
-  // Every gradient covers the full canvas so destination-in cannot punch a hole in the face.
-  const edgeMask = document.createElement('canvas')
-  edgeMask.width = CARD_W
-  edgeMask.height = CARD_H
-  const edgeCtx = edgeMask.getContext('2d')
-  if (edgeCtx) {
-    edgeCtx.fillStyle = 'rgba(0,0,0,1)'
-    edgeCtx.fillRect(0, 0, CARD_W, CARD_H)
-    edgeCtx.globalCompositeOperation = 'destination-in'
-
-    const sideFeather = 26
-    const topFeather = 16
-    const left = edgeCtx.createLinearGradient(0, 0, CARD_W, 0)
-    left.addColorStop(0, 'rgba(0,0,0,0)')
-    left.addColorStop(Math.max(0, px - 8) / CARD_W, 'rgba(0,0,0,0)')
-    left.addColorStop((px + sideFeather) / CARD_W, 'rgba(0,0,0,1)')
-    left.addColorStop(1, 'rgba(0,0,0,1)')
-    edgeCtx.fillStyle = left
-    edgeCtx.fillRect(0, 0, CARD_W, CARD_H)
-
-    const right = edgeCtx.createLinearGradient(0, 0, CARD_W, 0)
-    right.addColorStop(0, 'rgba(0,0,0,1)')
-    right.addColorStop((px + pw - sideFeather) / CARD_W, 'rgba(0,0,0,1)')
-    right.addColorStop(Math.min(1, (px + pw + 8) / CARD_W), 'rgba(0,0,0,0)')
-    right.addColorStop(1, 'rgba(0,0,0,0)')
-    edgeCtx.fillStyle = right
-    edgeCtx.fillRect(0, 0, CARD_W, CARD_H)
-
-    const top = edgeCtx.createLinearGradient(0, 0, 0, CARD_H)
-    top.addColorStop(0, 'rgba(0,0,0,0)')
-    top.addColorStop(Math.max(0, py - 6) / CARD_H, 'rgba(0,0,0,0)')
-    top.addColorStop((py + topFeather) / CARD_H, 'rgba(0,0,0,1)')
-    top.addColorStop(1, 'rgba(0,0,0,1)')
-    edgeCtx.fillStyle = top
-    edgeCtx.fillRect(0, 0, CARD_W, CARD_H)
-
-    // Start below the chin and jaw so the face stays fully opaque.
-    const fadeStart = py + ph * 0.97
-    const fadeEnd = py + ph + (ice ? 46 : 88)
-    const bottom = edgeCtx.createLinearGradient(0, 0, 0, CARD_H)
-    bottom.addColorStop(0, 'rgba(0,0,0,1)')
-    bottom.addColorStop(fadeStart / CARD_H, 'rgba(0,0,0,1)')
-    bottom.addColorStop((fadeStart + (fadeEnd - fadeStart) * 0.45) / CARD_H, 'rgba(0,0,0,0.62)')
-    bottom.addColorStop((fadeStart + (fadeEnd - fadeStart) * 0.78) / CARD_H, 'rgba(0,0,0,0.2)')
-    bottom.addColorStop(Math.min(1, fadeEnd / CARD_H), 'rgba(0,0,0,0)')
-    bottom.addColorStop(1, 'rgba(0,0,0,0)')
-    edgeCtx.fillStyle = bottom
-    edgeCtx.fillRect(0, 0, CARD_W, CARD_H)
-
-    mask.globalCompositeOperation = 'destination-in'
-    mask.drawImage(edgeMask, 0, 0)
-  }
-  mask.globalCompositeOperation = 'source-over'
+  // Keep the head, face, and shoulders fully opaque. Fade only the bottom 6–8% into the nameplate.
+  const fadeStart = dy + dh * 0.93
+  const fadeMask = document.createElement('canvas')
+  fadeMask.width = CARD_W
+  fadeMask.height = CARD_H
+  const mask = fadeMask.getContext('2d')
+  if (!mask) return
+  mask.fillStyle = 'rgba(0,0,0,1)'
+  mask.fillRect(0, 0, CARD_W, fadeStart)
+  const fade = mask.createLinearGradient(0, fadeStart, 0, Math.min(fadeEnd, dy + dh))
+  fade.addColorStop(0, 'rgba(0,0,0,1)')
+  fade.addColorStop(0.45, 'rgba(0,0,0,0.72)')
+  fade.addColorStop(0.78, 'rgba(0,0,0,0.28)')
+  fade.addColorStop(1, 'rgba(0,0,0,0)')
+  mask.fillStyle = fade
+  mask.fillRect(0, fadeStart, CARD_W, CARD_H - fadeStart)
+  layer.globalCompositeOperation = 'destination-in'
+  layer.drawImage(fadeMask, 0, 0)
+  layer.globalCompositeOperation = 'source-over'
 }
 
 function maskedLayer(
@@ -195,29 +168,7 @@ function drawPortrait(
 
   const portrait = maskedLayer(template, (layer) => {
     if (model.avatar) {
-      // Small pad so the rim feather lands on photo pixels. Cover scale stays close to the window.
-      const padX = 10
-      const padTop = 6
-      const padBottom = ice ? 28 : 24
-      drawCoverAuto(
-        layer,
-        model.avatar,
-        px - padX,
-        py - padTop,
-        pw + padX * 2,
-        ph + padTop + padBottom,
-      )
-
-      const maskCanvas = document.createElement('canvas')
-      maskCanvas.width = CARD_W
-      maskCanvas.height = CARD_H
-      const mask = maskCanvas.getContext('2d')
-      if (mask) {
-        paintOvalPortraitMask(mask, px, py, pw, ph, ice)
-        layer.globalCompositeOperation = 'destination-in'
-        layer.drawImage(maskCanvas, 0, 0)
-        layer.globalCompositeOperation = 'source-over'
-      }
+      drawFramedCutout(layer, model.avatar, ice)
     } else {
       layer.fillStyle = theme.mute
       layer.font = '700 34px "IBM Plex Sans Arabic", sans-serif'
